@@ -5,29 +5,16 @@ namespace LaserControl.Services
 {
     public sealed class MachineFileService
     {
-        private readonly string _baseDirectory;
-        private readonly string _storageRoot;
+        private readonly StorageService _storageService;
 
-        public MachineFileService(string? storageRoot = null)
+        public MachineFileService(StorageService storageService)
         {
-            _baseDirectory = AppContext.BaseDirectory;
-            _storageRoot = storageRoot ?? Path.Combine(_baseDirectory, "Data", "MachineFiles");
+            _storageService = storageService;
         }
 
-        public string StorageRoot => _storageRoot;
+        public string StorageRoot => _storageService.MachineFilesRoot;
 
-        public string? TryResolveAbsolutePath(string? relativeOrAbsolutePath)
-        {
-            if (string.IsNullOrWhiteSpace(relativeOrAbsolutePath))
-            {
-                return null;
-            }
-
-            var normalized = relativeOrAbsolutePath.Replace('/', Path.DirectorySeparatorChar);
-            return Path.IsPathRooted(normalized)
-                ? normalized
-                : Path.GetFullPath(Path.Combine(_baseDirectory, normalized));
-        }
+        public string? TryResolveAbsolutePath(string? relativeOrAbsolutePath) => _storageService.TryResolveAbsolutePath(relativeOrAbsolutePath);
 
         public async Task<ManagedMachineFile?> ImportFromPathAsync(string? sourcePath, string? catalogSku, int revision, CancellationToken cancellationToken = default)
         {
@@ -42,18 +29,16 @@ namespace LaserControl.Services
                 return null;
             }
 
-            Directory.CreateDirectory(_storageRoot);
-
             var skuSegment = SanitizePathSegment(string.IsNullOrWhiteSpace(catalogSku) ? "unlinked" : catalogSku);
             var revisionSegment = $"r{Math.Max(1, revision)}";
-            var targetDirectory = Path.Combine(_storageRoot, skuSegment, revisionSegment);
+            var targetDirectory = Path.Combine(StorageRoot, skuSegment, revisionSegment);
             Directory.CreateDirectory(targetDirectory);
 
             var originalFileName = Path.GetFileName(resolvedSourcePath);
             var safeFileName = SanitizeFileName(originalFileName);
 
             string managedFullPath;
-            if (resolvedSourcePath.StartsWith(Path.GetFullPath(_storageRoot), StringComparison.OrdinalIgnoreCase))
+            if (resolvedSourcePath.StartsWith(Path.GetFullPath(StorageRoot), StringComparison.OrdinalIgnoreCase))
             {
                 managedFullPath = resolvedSourcePath;
             }
@@ -69,7 +54,7 @@ namespace LaserControl.Services
             return new ManagedMachineFile
             {
                 OriginalFileName = originalFileName,
-                StoredRelativePath = Path.GetRelativePath(_baseDirectory, managedFullPath).Replace('\\', '/'),
+                StoredRelativePath = _storageService.GetRelativePath(managedFullPath),
                 FileHash = fileHash,
                 FileSizeBytes = info.Length
             };
