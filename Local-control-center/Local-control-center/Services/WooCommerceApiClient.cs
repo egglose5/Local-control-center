@@ -23,6 +23,37 @@ namespace LaserControl.Services
         /// <summary>
         /// Get all products from WooCommerce
         /// </summary>
+        /// <summary>
+        /// Update a product in WooCommerce
+        /// </summary>
+        public async Task UpdateProductAsync(
+            string apiBaseUrl,
+            int productId,
+            object updatePayload,
+            string? consumerKey = null,
+            string? consumerSecret = null)
+        {
+            if (string.IsNullOrWhiteSpace(apiBaseUrl))
+                throw new ArgumentException("API base URL is required", nameof(apiBaseUrl));
+
+            if (string.IsNullOrWhiteSpace(consumerKey))
+                consumerKey = Environment.GetEnvironmentVariable("WC_CONSUMER_KEY");
+            if (string.IsNullOrWhiteSpace(consumerSecret))
+                consumerSecret = Environment.GetEnvironmentVariable("WC_CONSUMER_SECRET");
+
+            if (string.IsNullOrWhiteSpace(consumerKey) || string.IsNullOrWhiteSpace(consumerSecret))
+            {
+                throw new InvalidOperationException("WooCommerce credentials not found.");
+            }
+
+            var url = BuildUrl(apiBaseUrl, consumerKey, consumerSecret, productId);
+            var json = JsonSerializer.Serialize(updatePayload);
+            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+            using var response = await _http.PutAsync(url, content);
+            response.EnsureSuccessStatusCode();
+        }
+
         public async Task<List<ProductDto>> GetAllProductsAsync(
             string apiBaseUrl,
             string? consumerKey = null,
@@ -69,6 +100,15 @@ namespace LaserControl.Services
             url.Append(apiBaseUrl.TrimEnd('/'));
             url.Append($"/wp-json/wc/v3/products?per_page={perPage}&page={page}");
             url.Append($"&consumer_key={Uri.EscapeDataString(key)}&consumer_secret={Uri.EscapeDataString(secret)}");
+            return url.ToString();
+        }
+
+        private string BuildUrl(string apiBaseUrl, string key, string secret, int productId)
+        {
+            var url = new StringBuilder();
+            url.Append(apiBaseUrl.TrimEnd('/'));
+            url.Append($"/wp-json/wc/v3/products/{productId}");
+            url.Append($"?consumer_key={Uri.EscapeDataString(key)}&consumer_secret={Uri.EscapeDataString(secret)}");
             return url.ToString();
         }
 

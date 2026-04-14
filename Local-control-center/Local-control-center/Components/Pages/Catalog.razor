@@ -1,6 +1,8 @@
 @page "/Catalog/Index"
 @attribute [Authorize(Policy = AimsRbac.PolicyProductionManage)]
 @inject CatalogReferenceService CatalogReferenceService
+@inject HttpClient Http
+@inject ISnackbar Snackbar
 
 <PageTitle>Catalog</PageTitle>
 
@@ -16,7 +18,13 @@
                 <MudText Typo="Typo.h6">Catalog to Machine Files</MudText>
                 <MudText Typo="Typo.caption">Default machine file links flow from Manufacturing Files into the local catalog cache.</MudText>
             </div>
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="/Manufacturing/Index">Manage Files</MudButton>
+            <MudStack Row="true" Spacing="2">
+                <MudButton Variant="Variant.Outlined" Color="Color.Info" StartIcon="@Icons.Material.Filled.FileUpload" OnClick="ExportCsv">Export CSV</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Info" StartIcon="@Icons.Material.Filled.FileDownload" OnClick="ImportCsv">Import CSV</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Info" StartIcon="@Icons.Material.Filled.PhotoLibrary" OnClick="ConsolidateImages">Consolidate Images</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.CloudUpload" OnClick="PushToApi">Push to API</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="/Manufacturing/Index">Manage Files</MudButton>
+            </MudStack>
         </MudStack>
 
         <MudTable Items="Items" Dense="true" Hover="true">
@@ -75,6 +83,43 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
         Items = await CatalogReferenceService.GetItemsAsync();
+    }
+
+    private async Task ExportCsv()
+    {
+        var response = await Http.PostAsync("/api/catalog/export", null);
+        if (response.IsSuccessStatusCode) Snackbar.Add("Catalog exported to CSV successfully.", Severity.Success);
+        else Snackbar.Add("Export failed.", Severity.Error);
+    }
+
+    private async Task ImportCsv()
+    {
+        var response = await Http.PostAsync("/api/catalog/import", null);
+        if (response.IsSuccessStatusCode)
+        {
+            Snackbar.Add("Catalog imported from CSV successfully.", Severity.Success);
+            await LoadData();
+        }
+        else Snackbar.Add("Import failed.", Severity.Error);
+    }
+
+    private async Task ConsolidateImages()
+    {
+        var response = await Http.PostAsync("/api/catalog/consolidate-images", null);
+        if (response.IsSuccessStatusCode) Snackbar.Add("Image consolidation started.", Severity.Info);
+        else Snackbar.Add("Consolidation failed.", Severity.Error);
+    }
+
+    private async Task PushToApi()
+    {
+        var response = await Http.PostAsync("/api/catalog/push-to-api", null);
+        if (response.IsSuccessStatusCode) Snackbar.Add("Catalog updates pushed to API successfully.", Severity.Success);
+        else Snackbar.Add("Push failed.", Severity.Error);
     }
 }

@@ -41,6 +41,7 @@ builder.Services.AddMudServices();
 var secretValue = "boop";
 builder.Services.AddSingleton(new SecretOptions { Secret = secretValue });
 
+builder.Services.AddSingleton<StorageService>();
 builder.Services.AddSingleton<Initializer>();
 builder.Services.AddSingleton<LocalIntegrationSettingsService>();
 builder.Services.AddSingleton<ActivityLogService>();
@@ -54,6 +55,7 @@ builder.Services.AddSingleton<ProductionTargetService>();
 builder.Services.AddSingleton<LaserBatchInboxService>();
 builder.Services.AddSingleton<DashboardService>();
 builder.Services.AddSingleton<CatalogReferenceService>();
+builder.Services.AddSingleton<CatalogPersistenceService>();
 builder.Services.AddSingleton<ManufacturingService>();
 builder.Services.AddScoped<OperatorContextService>();
 builder.Services.AddScoped<ProductionControlService>();
@@ -68,6 +70,7 @@ builder.Services.AddHttpClient<AimsCoreClient>();
 builder.Services.AddHttpClient<AimsRoleRegistryService>();
 builder.Services.AddHttpClient<AimsAccountRegistryService>();
 builder.Services.AddHttpClient<AimsAdminApiService>();
+builder.Services.AddHttpClient<CatalogPersistenceService>();
 
 var app = builder.Build();
 
@@ -237,6 +240,30 @@ api.MapGet("/dashboard", async (DashboardService dashboardService) =>
 api.MapGet("/catalog/references", async (CatalogReferenceService catalogReferenceService) =>
     Results.Ok(await catalogReferenceService.GetItemsAsync()))
     .RequireAuthorization(AimsRbac.PolicyProductionManage);
+
+api.MapPost("/catalog/export", async (CatalogPersistenceService catalogPersistenceService) =>
+{
+    await catalogPersistenceService.ExportToCsvAsync();
+    return Results.Ok(new { ok = true, message = "Catalog exported to CSV." });
+}).RequireAuthorization(AimsRbac.PolicyProductionManage);
+
+api.MapPost("/catalog/import", async (CatalogPersistenceService catalogPersistenceService) =>
+{
+    await catalogPersistenceService.ImportFromCsvAsync();
+    return Results.Ok(new { ok = true, message = "Catalog imported from CSV." });
+}).RequireAuthorization(AimsRbac.PolicyProductionManage);
+
+api.MapPost("/catalog/consolidate-images", async (CatalogPersistenceService catalogPersistenceService) =>
+{
+    await catalogPersistenceService.ConsolidateImagesAsync();
+    return Results.Ok(new { ok = true, message = "Product images consolidation started." });
+}).RequireAuthorization(AimsRbac.PolicyProductionManage);
+
+api.MapPost("/catalog/push-to-api", async (CatalogPersistenceService catalogPersistenceService) =>
+{
+    await catalogPersistenceService.PushToApiAsync();
+    return Results.Ok(new { ok = true, message = "Catalog updates pushed to API." });
+}).RequireAuthorization(AimsRbac.PolicyProductionManage);
 
 api.MapGet("/manufacturing/files", async (ManufacturingService manufacturingService) =>
     Results.Ok(await manufacturingService.GetFilesAsync()))
