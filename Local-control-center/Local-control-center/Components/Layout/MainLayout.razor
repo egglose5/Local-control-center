@@ -1,0 +1,78 @@
+@inherits LayoutComponentBase
+@inject NavigationManager Navigation
+
+<MudThemeProvider />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1" Dense="true">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@ToggleDrawer" />
+        <MudText Typo="Typo.h6">Local Control Center</MudText>
+        <MudSpacer />
+        <AuthorizeView>
+            <Authorized Context="authState">
+                <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined" Class="mr-2">
+                    @GetRoleName(authState.User)
+                </MudChip>
+                <form method="post" action="/auth/logout">
+                    <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Outlined" Color="Color.Inherit">
+                        Logout
+                    </MudButton>
+                </form>
+            </Authorized>
+        </AuthorizeView>
+    </MudAppBar>
+
+    <AuthorizeView>
+        <Authorized Context="drawerAuthState">
+            <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1">
+                <MudDrawerHeader>
+                    <MudText Typo="Typo.h6">Operations</MudText>
+                </MudDrawerHeader>
+                <MudNavMenu>
+                    <AuthorizeView Policy="@AimsRbac.PolicyDashboardAccess">
+                        <MudNavLink Href="/Dashboard" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Speed">Dashboard</MudNavLink>
+                    </AuthorizeView>
+                    <AuthorizeView Policy="@AimsRbac.PolicyProductionManage">
+                        <MudNavLink Href="/Manufacturing/Index" Icon="@Icons.Material.Filled.Description">Manufacturing</MudNavLink>
+                        <MudNavLink Href="/Catalog/Index" Icon="@Icons.Material.Filled.Inventory2">Catalog</MudNavLink>
+                        <MudNavLink Href="/Runs/Index" Icon="@Icons.Material.Filled.History">Runs</MudNavLink>
+                        <MudNavLink Href="/Settings/Button" Icon="@Icons.Material.Filled.Settings">Button Settings</MudNavLink>
+                    </AuthorizeView>
+                    <AuthorizeView Policy="@AimsRbac.PolicyInventoryManage">
+                        <MudNavLink Href="/Components/Index" Icon="@Icons.Material.Filled.AccountTree">Components</MudNavLink>
+                        <MudNavLink Href="/Inventory/Index" Icon="@Icons.Material.Filled.Warehouse">Inventory</MudNavLink>
+                    </AuthorizeView>
+                    <AuthorizeView Policy="@AimsRbac.PolicyReportsAccess">
+                        <MudNavLink Href="/Telemetry/Index" Icon="@Icons.Material.Filled.Timeline">Telemetry</MudNavLink>
+                    </AuthorizeView>
+                    <AuthorizeView Policy="@AimsRbac.PolicyRbacManage">
+                        <MudNavLink Href="/Settings/Api" Icon="@Icons.Material.Filled.Api">API Settings</MudNavLink>
+                    </AuthorizeView>
+                </MudNavMenu>
+            </MudDrawer>
+        </Authorized>
+    </AuthorizeView>
+
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.False" Class="pa-4">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool _drawerOpen = true;
+
+    private void ToggleDrawer()
+    {
+        _drawerOpen = !_drawerOpen;
+    }
+
+    private static string GetRoleName(ClaimsPrincipal user)
+    {
+        return user.FindFirst(AimsRbac.RoleNameClaimType)?.Value ?? "AIMS User";
+    }
+}

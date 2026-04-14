@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Local-control-center/Local-control-center.Client/Local-control-center.Client.csproj" />
+  <Project Path="Local-control-center/Local-control-center/Local-control-center.csproj" />
+</Solution>

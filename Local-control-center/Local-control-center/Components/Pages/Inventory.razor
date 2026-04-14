@@ -1,0 +1,275 @@
+@page "/Inventory/Index"
+@page "/Inventory/Receive"
+@page "/Inventory/Adjust"
+@page "/Inventory/Transform"
+@attribute [Authorize(Policy = AimsRbac.PolicyInventoryManage)]
+@inject InventoryService InventoryService
+@inject InventoryWorkflowService InventoryWorkflowService
+
+<PageTitle>Inventory</PageTitle>
+
+<MudStack Spacing="3">
+    <div>
+        <MudText Typo="Typo.h4">Inventory</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Supplier master data, on-hand stock, and manual inventory movements.</MudText>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Filled">@ErrorMessage</MudAlert>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(StatusMessage))
+    {
+        <MudAlert Severity="Severity.Success" Variant="Variant.Filled">@StatusMessage</MudAlert>
+    }
+
+    <MudGrid>
+        <MudItem xs="12" xl="6">
+            <MudPaper Class="pa-4 h-100">
+                <MudText Typo="Typo.h6" Class="mb-3">Inventory Master</MudText>
+                <MudGrid>
+                    <MudItem xs="12" md="4"><MudTextField Label="SKU" @bind-Value="ItemForm.Sku" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="5"><MudTextField Label="Name" @bind-Value="ItemForm.Name" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudSelect T="string" Label="Type" @bind-Value="ItemForm.ItemType" Variant="Variant.Outlined">
+                            <MudSelectItem Value="@("RawMaterial")">Raw Material</MudSelectItem>
+                            <MudSelectItem Value="@("FinishedGood")">Finished Good</MudSelectItem>
+                            <MudSelectItem Value="@("Consumable")">Consumable</MudSelectItem>
+                            <MudSelectItem Value="@("Packaging")">Packaging</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="2"><MudTextField Label="UOM" @bind-Value="ItemForm.Uom" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="2"><MudNumericField T="decimal?" Label="Reorder" @bind-Value="ItemForm.ReorderPoint" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="int?" Label="Preferred Supplier" @bind-Value="ItemForm.PreferredSupplierId" Variant="Variant.Outlined">
+                            <MudSelectItem Value="@((int?)null)">None</MudSelectItem>
+                            @foreach (var supplier in Suppliers.Where(s => s.Active))
+                            {
+                                <MudSelectItem Value="@((int?)supplier.Id)">@supplier.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="2"><MudTextField Label="Supplier SKU" @bind-Value="ItemForm.SupplierSku" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="2"><MudNumericField T="decimal?" Label="Unit Cost" @bind-Value="ItemForm.UnitCost" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12"><MudTextField Label="Notes" @bind-Value="ItemForm.Notes" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveItemAsync">Save Inventory Item</MudButton>
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" xl="6">
+            <MudPaper Class="pa-4 h-100">
+                <MudText Typo="Typo.h6" Class="mb-3">Suppliers</MudText>
+                <MudGrid>
+                    <MudItem xs="12"><MudTextField Label="Supplier Name" @bind-Value="SupplierForm.Name" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="6"><MudTextField Label="Contact" @bind-Value="SupplierForm.ContactName" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="6"><MudTextField Label="Phone" @bind-Value="SupplierForm.Phone" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12"><MudTextField Label="Email" @bind-Value="SupplierForm.Email" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12"><MudTextField Label="Notes" @bind-Value="SupplierForm.Notes" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12">
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="SaveSupplierAsync">Save Supplier</MudButton>
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4 h-100">
+                <MudText Typo="Typo.h6" Class="mb-3">Receive</MudText>
+                <MudStack Spacing="2">
+                    <MudTextField Label="SKU" @bind-Value="ReceiveSku" Variant="Variant.Outlined" />
+                    <MudTextField Label="Item Name" @bind-Value="ReceiveItemName" Variant="Variant.Outlined" />
+                    <MudNumericField T="decimal" Label="Quantity" @bind-Value="ReceiveQuantity" Variant="Variant.Outlined" />
+                    <MudTextField Label="Notes" @bind-Value="ReceiveNotes" Variant="Variant.Outlined" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="ReceiveAsync">Receive Inventory</MudButton>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4 h-100">
+                <MudText Typo="Typo.h6" Class="mb-3">Adjust</MudText>
+                <MudStack Spacing="2">
+                    <MudTextField Label="SKU" @bind-Value="AdjustSku" Variant="Variant.Outlined" />
+                    <MudNumericField T="decimal" Label="Delta" @bind-Value="AdjustDelta" Variant="Variant.Outlined" />
+                    <MudTextField Label="Notes" @bind-Value="AdjustNotes" Variant="Variant.Outlined" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="AdjustAsync">Post Adjustment</MudButton>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4 h-100">
+                <MudText Typo="Typo.h6" Class="mb-3">Transform</MudText>
+                <MudStack Spacing="2">
+                    <MudTextField Label="From SKU" @bind-Value="TransformFromSku" Variant="Variant.Outlined" />
+                    <MudNumericField T="decimal" Label="From Qty" @bind-Value="TransformFromQty" Variant="Variant.Outlined" />
+                    <MudTextField Label="To SKU" @bind-Value="TransformToSku" Variant="Variant.Outlined" />
+                    <MudTextField Label="To SKU Name" @bind-Value="TransformToSkuName" Variant="Variant.Outlined" />
+                    <MudNumericField T="decimal" Label="To Qty" @bind-Value="TransformToQty" Variant="Variant.Outlined" />
+                    <MudTextField Label="Notes" @bind-Value="TransformNotes" Variant="Variant.Outlined" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Info" OnClick="TransformAsync">Transform Inventory</MudButton>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudPaper Class="pa-4">
+        <MudText Typo="Typo.h6" Class="mb-2">On-Hand Inventory</MudText>
+        <MudTable Items="OnHand" Dense="true" Hover="true">
+            <HeaderContent>
+                <MudTh>SKU</MudTh>
+                <MudTh>Name</MudTh>
+                <MudTh>Type</MudTh>
+                <MudTh>Supplier</MudTh>
+                <MudTh>On Hand</MudTh>
+                <MudTh>Reorder</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="SKU">@context.Sku</MudTd>
+                <MudTd DataLabel="Name">@context.Name</MudTd>
+                <MudTd DataLabel="Type">@context.ItemType</MudTd>
+                <MudTd DataLabel="Supplier">@context.PreferredSupplierName</MudTd>
+                <MudTd DataLabel="On Hand">@context.OnHand.ToString("G") @context.Uom</MudTd>
+                <MudTd DataLabel="Reorder">@context.ReorderPoint?.ToString("G")</MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudPaper>
+</MudStack>
+
+@code {
+    private List<InventoryOnHand> OnHand { get; set; } = new();
+    private List<InventoryItem> Items { get; set; } = new();
+    private List<Supplier> Suppliers { get; set; } = new();
+
+    private InventoryItem ItemForm { get; set; } = new()
+    {
+        ItemType = "RawMaterial",
+        Uom = "ea",
+        Active = true
+    };
+
+    private Supplier SupplierForm { get; set; } = new() { Active = true };
+    private string ReceiveSku { get; set; } = string.Empty;
+    private string ReceiveItemName { get; set; } = string.Empty;
+    private decimal ReceiveQuantity { get; set; }
+    private string? ReceiveNotes { get; set; }
+    private string AdjustSku { get; set; } = string.Empty;
+    private decimal AdjustDelta { get; set; }
+    private string? AdjustNotes { get; set; }
+    private string TransformFromSku { get; set; } = string.Empty;
+    private decimal TransformFromQty { get; set; }
+    private string TransformToSku { get; set; } = string.Empty;
+    private string TransformToSkuName { get; set; } = string.Empty;
+    private decimal TransformToQty { get; set; }
+    private string? TransformNotes { get; set; }
+    private string? StatusMessage { get; set; }
+    private string? ErrorMessage { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        OnHand = await InventoryService.GetOnHandAsync();
+        Items = await InventoryService.GetItemsAsync();
+        Suppliers = await InventoryService.GetSuppliersAsync();
+    }
+
+    private async Task SaveItemAsync()
+    {
+        try
+        {
+            ApplyResult(await InventoryWorkflowService.SaveItemAsync(ItemForm));
+            ItemForm = new InventoryItem { ItemType = "RawMaterial", Uom = "ea", Active = true };
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task SaveSupplierAsync()
+    {
+        try
+        {
+            ApplyResult(await InventoryWorkflowService.SaveSupplierAsync(SupplierForm));
+            SupplierForm = new Supplier { Active = true };
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task ReceiveAsync()
+    {
+        try
+        {
+            ApplyResult(await InventoryWorkflowService.ReceiveAsync(ReceiveSku, ReceiveItemName, ReceiveQuantity, ReceiveNotes));
+            ReceiveSku = ReceiveItemName = ReceiveNotes = string.Empty;
+            ReceiveQuantity = 0;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task AdjustAsync()
+    {
+        try
+        {
+            ApplyResult(await InventoryWorkflowService.AdjustAsync(AdjustSku, AdjustDelta, AdjustNotes));
+            AdjustSku = AdjustNotes = string.Empty;
+            AdjustDelta = 0;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task TransformAsync()
+    {
+        try
+        {
+            ApplyResult(await InventoryWorkflowService.TransformAsync(
+                TransformFromSku,
+                TransformFromQty,
+                TransformToSku,
+                TransformToSkuName,
+                TransformToQty,
+                TransformNotes));
+            TransformFromSku = TransformToSku = TransformToSkuName = TransformNotes = string.Empty;
+            TransformFromQty = TransformToQty = 0;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private void ApplyResult(WorkflowResult result)
+    {
+        if (result.Succeeded)
+        {
+            StatusMessage = result.Message;
+            ErrorMessage = null;
+        }
+        else
+        {
+            ErrorMessage = result.Message;
+            StatusMessage = null;
+        }
+    }
+}

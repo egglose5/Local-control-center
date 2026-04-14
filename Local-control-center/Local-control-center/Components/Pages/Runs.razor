@@ -1,0 +1,48 @@
+@page "/Runs/Index"
+@attribute [Authorize(Policy = AimsRbac.PolicyProductionManage)]
+@inject RunService RunService
+
+<PageTitle>Runs</PageTitle>
+
+<MudStack Spacing="3">
+    <div>
+        <MudText Typo="Typo.h4">Run History</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Recent laser runs with planned versus actual counts.</MudText>
+    </div>
+
+    <MudPaper Class="pa-4">
+        <MudTable Items="RunsList" Dense="true" Hover="true">
+            <HeaderContent>
+                <MudTh>#</MudTh>
+                <MudTh>Manufacturing File</MudTh>
+                <MudTh>Laser</MudTh>
+                <MudTh>Planned</MudTh>
+                <MudTh>Actual</MudTh>
+                <MudTh>Operator</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Created</MudTh>
+                <MudTh>Completed</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="#">@context.Id</MudTd>
+                <MudTd DataLabel="Manufacturing File">@context.ManufacturingFileName</MudTd>
+                <MudTd DataLabel="Laser">@context.LaserName</MudTd>
+                <MudTd DataLabel="Planned">@context.RunCountPlanned</MudTd>
+                <MudTd DataLabel="Actual">@context.RunCountActual</MudTd>
+                <MudTd DataLabel="Operator">@context.Operator</MudTd>
+                <MudTd DataLabel="Status">@context.Status</MudTd>
+                <MudTd DataLabel="Created">@context.CreatedAtUtc.ToLocalTime().ToString("MM/dd/yyyy HH:mm")</MudTd>
+                <MudTd DataLabel="Completed">@(context.CompletedAtUtc?.ToLocalTime().ToString("MM/dd/yyyy HH:mm") ?? "—")</MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudPaper>
+</MudStack>
+
+@code {
+    private List<Run> RunsList { get; set; } = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        RunsList = await RunService.GetRecentRunsAsync(50);
+    }
+}

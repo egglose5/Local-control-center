@@ -1,0 +1,73 @@
+@page "/"
+@page "/Index"
+@inject NavigationManager Navigation
+@inject AimsAccountRegistryService AccountRegistryService
+
+<PageTitle>Login</PageTitle>
+
+<AuthorizeView>
+    <Authorized>
+        <MudContainer MaxWidth="MaxWidth.Small" Class="py-12">
+            <MudPaper Class="pa-6">
+                <MudText Typo="Typo.h5" Class="mb-2">Operator already signed in</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    Signed in as @(context.User.FindFirst(AimsRbac.RoleNameClaimType)?.Value ?? "AIMS User"). Use the control center to manage operations.
+                </MudText>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/Dashboard" Class="mt-4">
+                    Open Dashboard
+                </MudButton>
+            </MudPaper>
+        </MudContainer>
+    </Authorized>
+    <NotAuthorized>
+        <MudContainer MaxWidth="MaxWidth.Small" Class="py-12">
+            <MudPaper Class="pa-8">
+                <MudStack Spacing="3">
+                    <div>
+                        <MudText Typo="Typo.h4">Local Control Center Access</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Authorized personnel only. Access is issued using synced AIMS accounts, with a local setup admin kept available for first-time configuration.</MudText>
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(Error))
+                    {
+                        <MudAlert Severity="Severity.Error" Variant="Variant.Filled">@Error</MudAlert>
+                    }
+
+                    <form method="post" action="/auth/login">
+                        <input type="hidden" name="returnUrl" value="/Dashboard" />
+                        <MudStack Spacing="3">
+                            <div>
+                                <MudText Typo="Typo.caption" Class="mb-1">Account</MudText>
+                                <select name="account" class="mud-input-slot mud-input-root mud-input-root-outlined" style="width:100%;height:56px;padding:0 14px;">
+                                    @foreach (var account in Accounts)
+                                    {
+                                        <option value="@account.AccountKey">@account.DropdownLabel</option>
+                                    }
+                                </select>
+                            </div>
+                            <div>
+                                <MudText Typo="Typo.caption" Class="mb-1">Access Secret</MudText>
+                                <input type="password" name="secret" class="mud-input-slot mud-input-root mud-input-root-outlined" style="width:100%;height:56px;padding:0 14px;" />
+                            </div>
+                            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true">
+                                Enter
+                            </MudButton>
+                        </MudStack>
+                    </form>
+                </MudStack>
+            </MudPaper>
+        </MudContainer>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    private IReadOnlyList<LocalAimsAccount> Accounts { get; set; } = Array.Empty<LocalAimsAccount>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        Accounts = await AccountRegistryService.GetAccountsAsync();
+    }
+}

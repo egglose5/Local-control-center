@@ -1,0 +1,380 @@
+@page "/Dashboard"
+@attribute [Authorize(Policy = AimsRbac.PolicyDashboardAccess)]
+@implements IDisposable
+@inject DashboardService DashboardService
+@inject ArmedStateService ArmedStateService
+@inject ProductionControlService ProductionControlService
+
+<PageTitle>Dashboard</PageTitle>
+
+<MudStack Spacing="3">
+    <div>
+        <MudText Typo="Typo.h4">Dashboard</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Local production control for the shop-floor container.</MudText>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Filled">@ErrorMessage</MudAlert>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(StatusMessage))
+    {
+        <MudAlert Severity="Severity.Success" Variant="Variant.Filled">@StatusMessage</MudAlert>
+    }
+
+    <MudPaper Class="pa-4">
+        <MudStack Spacing="2">
+            <MudText Typo="Typo.h5">Laser Fire Control</MudText>
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+                Ensure the work area is clear and all personnel are wearing appropriate PPE before firing.
+            </MudAlert>
+
+            @if (IsArmed)
+            {
+                <MudAlert Severity="Severity.Error" Variant="Variant.Filled">
+                    Armed by @(ArmedStateService.ArmedByUser ?? "Operator"). Time remaining: @ArmedSecondsRemaining seconds.
+                </MudAlert>
+            }
+            else
+            {
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                    System is disarmed. Arm before firing.
+                </MudAlert>
+            }
+
+            <MudGrid>
+                <MudItem xs="12" md="4">
+                    <MudSelect T="int" Label="Manufacturing File" @bind-Value="SelectedManufacturingFileId" Variant="Variant.Outlined">
+                        <MudSelectItem Value="0">Select file</MudSelectItem>
+                        @foreach (var file in Snapshot.ManufacturingFiles)
+                        {
+                            <MudSelectItem Value="@file.Id">@file.LogicalName</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudSelect T="int" Label="Production Target" @bind-Value="SelectedLaserId" Variant="Variant.Outlined">
+                        <MudSelectItem Value="0">Select target</MudSelectItem>
+                        @foreach (var laser in Snapshot.Lasers)
+                        {
+                            <MudSelectItem Value="@laser.Id">@laser.Name (@laser.IpAddress:@laser.Port)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudNumericField T="int" Label="Run Count" @bind-Value="RunCount" Min="1" Variant="Variant.Outlined" />
+                </MudItem>
+                @if (Snapshot.ButtonSettings.RequireConfirmPhrase)
+                {
+                    <MudItem xs="12">
+                        <MudTextField Label=@($"Type '{Snapshot.ButtonSettings.ConfirmPhrase}' to confirm") @bind-Value="ConfirmPhrase" Variant="Variant.Outlined" />
+                    </MudItem>
+                }
+            </MudGrid>
+
+            <MudStack Row="true" Spacing="2">
+                @if (!IsArmed)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="ArmAsync">Arm System</MudButton>
+                }
+                else
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="DisarmAsync">Disarm</MudButton>
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Error"
+                               Disabled="@IsBusy"
+                               Style="@BuildFireButtonStyle()"
+                               OnClick="FireAsync">
+                        @Snapshot.ButtonSettings.ButtonText
+                    </MudButton>
+                }
+                <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadAsync">Refresh State</MudButton>
+            </MudStack>
+        </MudStack>
+    </MudPaper>
+
+    <MudGrid>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.overline">Targets</MudText>
+                <MudText Typo="Typo.h5">@Snapshot.Lasers.Count</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@Snapshot.Lasers.Count(l => l.InUse) in use</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.overline">Manufacturing Files</MudText>
+                <MudText Typo="Typo.h5">@Snapshot.ManufacturingFiles.Count</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Active files</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.overline">Catalog Products</MudText>
+                <MudText Typo="Typo.h5">@Snapshot.Stats.TotalProducts</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@Snapshot.Stats.PublishedProducts published</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.overline">Recent Completed Runs</MudText>
+                <MudText Typo="Typo.h5">@Snapshot.RecentRuns.Count(r => r.Status == "Completed")</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Last five entries</MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid>
+        <MudItem xs="12" lg="8">
+            <MudPaper Class="pa-4">
+                <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-2">
+                    <MudText Typo="Typo.h6">Recent Runs</MudText>
+                    <MudButton Variant="Variant.Text" Href="/Runs/Index">View all</MudButton>
+                </MudStack>
+                <MudTable Items="Snapshot.RecentRuns" Dense="true" Hover="true">
+                    <HeaderContent>
+                        <MudTh>#</MudTh>
+                        <MudTh>File</MudTh>
+                        <MudTh>Laser</MudTh>
+                        <MudTh>Count</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh>Created</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="#">@context.Id</MudTd>
+                        <MudTd DataLabel="File">@context.ManufacturingFileName</MudTd>
+                        <MudTd DataLabel="Laser">@context.LaserName</MudTd>
+                        <MudTd DataLabel="Count">@context.RunCountActual / @context.RunCountPlanned</MudTd>
+                        <MudTd DataLabel="Status">@context.Status</MudTd>
+                        <MudTd DataLabel="Created">@context.CreatedAtUtc.ToLocalTime().ToString("MM/dd HH:mm")</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="4">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Activity Log</MudText>
+                <MudStack Spacing="1">
+                    @foreach (var log in Snapshot.ActivityLogs)
+                    {
+                        <MudPaper Class="pa-2">
+                            <MudText Typo="Typo.subtitle2">@log.Action</MudText>
+                            <MudText Typo="Typo.caption">@log.TimestampUtc.ToLocalTime():HH:mm - @log.Details</MudText>
+                        </MudPaper>
+                    }
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid>
+        <MudItem xs="12" lg="7">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Production Targets</MudText>
+                <MudTable Items="Snapshot.Lasers" Dense="true" Hover="true">
+                    <HeaderContent>
+                        <MudTh>Name</MudTh>
+                        <MudTh>Controller</MudTh>
+                        <MudTh>Endpoint</MudTh>
+                        <MudTh>Status</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Name">
+                            <MudText Typo="Typo.subtitle2">@context.Name</MudText>
+                            @if (!string.IsNullOrWhiteSpace(context.Notes))
+                            {
+                                <MudText Typo="Typo.caption">@context.Notes</MudText>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Controller">@string.Join(" / ", new[] { context.MachineVendor, context.MachineModel, context.ControllerType }.Where(x => !string.IsNullOrWhiteSpace(x)))</MudTd>
+                        <MudTd DataLabel="Endpoint">@context.IpAddress:@context.Port</MudTd>
+                        <MudTd DataLabel="Status">@(context.InUse ? "In use" : "Available")</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="5">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Add Production Target</MudText>
+                <MudStack Spacing="2">
+                    <MudTextField Label="Name" @bind-Value="NewLaser.Name" Variant="Variant.Outlined" />
+                    <MudGrid>
+                        <MudItem xs="12" md="6">
+                            <MudTextField Label="Controller Type" @bind-Value="NewLaser.ControllerType" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudTextField Label="Machine Vendor" @bind-Value="NewLaser.MachineVendor" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12">
+                            <MudTextField Label="Machine Model" @bind-Value="NewLaser.MachineModel" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12" md="8">
+                            <MudTextField Label="IP Address" @bind-Value="NewLaser.IpAddress" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudNumericField T="int" Label="Port" @bind-Value="NewLaser.Port" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12">
+                            <MudTextField Label="Notes" @bind-Value="NewLaser.Notes" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12">
+                            <MudCheckBox T="bool" @bind-Value="NewLaser.RequiresManagedFile" Label="Require stored managed machine file" />
+                        </MudItem>
+                    </MudGrid>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@IsBusy" OnClick="AddLaserAsync">
+                        Save Target
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+</MudStack>
+
+@code {
+    private DashboardSnapshot Snapshot { get; set; } = new();
+    private NewLaserRequest NewLaser { get; set; } = new();
+    private int SelectedLaserId { get; set; }
+    private int SelectedManufacturingFileId { get; set; }
+    private int RunCount { get; set; } = 1;
+    private string? ConfirmPhrase { get; set; }
+    private string? StatusMessage { get; set; }
+    private string? ErrorMessage { get; set; }
+    private bool IsBusy { get; set; }
+    private PeriodicTimer? _timer;
+    private CancellationTokenSource? _timerCts;
+
+    private bool IsArmed => ArmedStateService.IsArmed;
+    private int ArmedSecondsRemaining
+    {
+        get
+        {
+            if (!ArmedStateService.IsArmed)
+            {
+                return 0;
+            }
+
+            var remaining = (ArmedStateService.ArmedUntilUtc - DateTime.UtcNow).TotalSeconds;
+            return remaining > 0 ? (int)remaining : 0;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        StartTimer();
+    }
+
+    private async Task LoadAsync()
+    {
+        Snapshot = await DashboardService.GetSnapshotAsync();
+    }
+
+    private async Task ArmAsync()
+    {
+        var result = await ProductionControlService.ArmAsync();
+        ApplyResult(result);
+    }
+
+    private async Task DisarmAsync()
+    {
+        ApplyResult(await ProductionControlService.DisarmAsync());
+    }
+
+    private async Task FireAsync()
+    {
+        IsBusy = true;
+        try
+        {
+            var result = await ProductionControlService.FireAsync(new FireProductionRequest
+            {
+                LaserId = SelectedLaserId,
+                ManufacturingFileId = SelectedManufacturingFileId,
+                RunCount = RunCount,
+                ConfirmPhrase = ConfirmPhrase
+            });
+            ApplyResult(result);
+            if (result.Succeeded)
+            {
+                ConfirmPhrase = string.Empty;
+                await LoadAsync();
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task AddLaserAsync()
+    {
+        if (string.IsNullOrWhiteSpace(NewLaser.Name) || string.IsNullOrWhiteSpace(NewLaser.IpAddress))
+        {
+            ErrorMessage = "Name and IP address are required.";
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await ProductionControlService.AddLaserAsync(NewLaser);
+            NewLaser = new NewLaserRequest();
+            ApplyResult(result);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void ApplyResult(WorkflowResult result)
+    {
+        if (result.Succeeded)
+        {
+            StatusMessage = result.Message;
+            ErrorMessage = null;
+        }
+        else
+        {
+            ErrorMessage = result.Message;
+            StatusMessage = null;
+        }
+    }
+
+    private string BuildFireButtonStyle()
+    {
+        return $"background-color: {Snapshot.ButtonSettings.BgColor}; color: {Snapshot.ButtonSettings.TextColor}; border: 3px solid {Snapshot.ButtonSettings.BorderColor};";
+    }
+
+    private void StartTimer()
+    {
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        _timerCts = new CancellationTokenSource();
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (_timer != null && await _timer.WaitForNextTickAsync(_timerCts.Token))
+                {
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        _timerCts?.Cancel();
+        _timer?.Dispose();
+        _timerCts?.Dispose();
+    }
+}

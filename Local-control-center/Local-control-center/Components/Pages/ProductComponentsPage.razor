@@ -1,0 +1,127 @@
+@page "/Components/Index"
+@attribute [Authorize(Policy = AimsRbac.PolicyInventoryManage)]
+@inject InventoryService InventoryService
+@inject InventoryWorkflowService InventoryWorkflowService
+
+<PageTitle>Components</PageTitle>
+
+<MudStack Spacing="3">
+    <div>
+        <MudText Typo="Typo.h4">Product Components</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Track BOM-style component rows for assembled catalog SKUs.</MudText>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Filled">@ErrorMessage</MudAlert>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(StatusMessage))
+    {
+        <MudAlert Severity="Severity.Success" Variant="Variant.Filled">@StatusMessage</MudAlert>
+    }
+
+    <MudGrid>
+        <MudItem xs="12" lg="5">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-3">Add Component Row</MudText>
+                <MudGrid>
+                    <MudItem xs="12" md="6"><MudTextField Label="Parent Catalog SKU" @bind-Value="ComponentForm.ParentCatalogSku" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="6"><MudTextField Label="Component SKU" @bind-Value="ComponentForm.ComponentSku" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="7"><MudTextField Label="Component Name" @bind-Value="ComponentForm.ComponentName" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudSelect T="string" Label="Type" @bind-Value="ComponentForm.ComponentType" Variant="Variant.Outlined">
+                            <MudSelectItem Value="@("Spine")">Spine</MudSelectItem>
+                            <MudSelectItem Value="@("Insert")">Insert</MudSelectItem>
+                            <MudSelectItem Value="@("Cover")">Cover</MudSelectItem>
+                            <MudSelectItem Value="@("Packaging")">Packaging</MudSelectItem>
+                            <MudSelectItem Value="@("Component")">Component</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    <MudItem xs="12" md="2"><MudNumericField T="decimal" Label="Qty" @bind-Value="ComponentForm.QtyPerParent" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12"><MudTextField Label="Notes" @bind-Value="ComponentForm.Notes" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12"><MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Save Component</MudButton></MudItem>
+                </MudGrid>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="7">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-3">Stored Component Map</MudText>
+                <MudTable Items="Components" Dense="true" Hover="true">
+                    <HeaderContent>
+                        <MudTh>Parent SKU</MudTh>
+                        <MudTh>Component</MudTh>
+                        <MudTh>Type</MudTh>
+                        <MudTh>Qty</MudTh>
+                        <MudTh>Notes</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Parent SKU">@context.ParentCatalogSku</MudTd>
+                        <MudTd DataLabel="Component">
+                            <MudText Typo="Typo.subtitle2">@context.ComponentName</MudText>
+                            <MudText Typo="Typo.caption">@context.ComponentSku</MudText>
+                        </MudTd>
+                        <MudTd DataLabel="Type">@context.ComponentType</MudTd>
+                        <MudTd DataLabel="Qty">@context.QtyPerParent.ToString("G")</MudTd>
+                        <MudTd DataLabel="Notes">@context.Notes</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+</MudStack>
+
+@code {
+    private List<ProductComponent> Components { get; set; } = new();
+    private ProductComponent ComponentForm { get; set; } = new()
+    {
+        ComponentType = "Spine",
+        QtyPerParent = 1,
+        Active = true
+    };
+    private string? StatusMessage { get; set; }
+    private string? ErrorMessage { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        Components = await InventoryService.GetProductComponentsAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            ApplyResult(await InventoryWorkflowService.SaveProductComponentAsync(ComponentForm));
+            ComponentForm = new ProductComponent
+            {
+                ComponentType = "Spine",
+                QtyPerParent = 1,
+                Active = true
+            };
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private void ApplyResult(WorkflowResult result)
+    {
+        if (result.Succeeded)
+        {
+            StatusMessage = result.Message;
+            ErrorMessage = null;
+        }
+        else
+        {
+            ErrorMessage = result.Message;
+            StatusMessage = null;
+        }
+    }
+}

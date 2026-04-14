@@ -1,0 +1,269 @@
+@page "/Settings/Api"
+@attribute [Authorize(Policy = AimsRbac.PolicyRbacManage)]
+@using System.Text.Json
+@inject LocalIntegrationSettingsService IntegrationSettingsService
+@inject AimsAdminApiService AimsAdminApiService
+
+<PageTitle>API Settings</PageTitle>
+
+<MudStack Spacing="3">
+    <div>
+        <MudText Typo="Typo.h4">API Settings</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Manage integration credentials from the GUI and test the documented AIMS GET and POST routes without leaving the control center.</MudText>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(StatusMessage))
+    {
+        <MudAlert Severity="@StatusSeverity" Variant="Variant.Filled">@StatusMessage</MudAlert>
+    }
+
+    <MudGrid>
+        <MudItem xs="12" xl="6">
+            <MudPaper Class="pa-4">
+                <MudStack Spacing="2">
+                    <MudText Typo="Typo.h6">AIMS Headless API</MudText>
+                    <MudTextField Label="Base URL" @bind-Value="Aims.BaseUrl" Variant="Variant.Outlined" />
+                    <MudTextField Label="Shared Token" @bind-Value="Aims.Token" Variant="Variant.Outlined" InputType="InputType.Password" />
+                    <MudTextField Label="Roles URL Override" @bind-Value="Aims.RolesUrl" Variant="Variant.Outlined" />
+                    <MudTextField Label="Accounts URL Override" @bind-Value="Aims.AccountsUrl" Variant="Variant.Outlined" />
+                    <MudTextField Label="Role Accounts URL Override" @bind-Value="Aims.RoleAccountsUrl" Variant="Variant.Outlined" />
+                    <MudTextField Label="Square Location IDs" @bind-Value="Aims.LocationIds" Variant="Variant.Outlined" />
+                    <MudNumericField T="int" Label="Sales Lookback Hours" @bind-Value="Aims.LookbackHours" Min="1" Max="720" Variant="Variant.Outlined" />
+                    <MudCheckBox T="bool" @bind-Value="Aims.EnableLaserBatchIngress" Label="Enable direct AIMS laser batch ingress" />
+                    <MudStack Row="true" Spacing="2">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAimsAsync">Save AIMS Settings</MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="SyncDirectoryAsync">Sync Roles + Accounts</MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" xl="6">
+            <MudPaper Class="pa-4">
+                <MudStack Spacing="2">
+                    <MudText Typo="Typo.h6">WooCommerce API</MudText>
+                    <MudTextField Label="Base URL" @bind-Value="Woo.BaseUrl" Variant="Variant.Outlined" />
+                    <MudTextField Label="Consumer Key" @bind-Value="Woo.Key" Variant="Variant.Outlined" InputType="InputType.Password" />
+                    <MudTextField Label="Consumer Secret" @bind-Value="Woo.Secret" Variant="Variant.Outlined" InputType="InputType.Password" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveWooAsync">Save Woo Settings</MudButton>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid>
+        <MudItem xs="12" lg="6">
+            <MudPaper Class="pa-4">
+                <MudStack Spacing="2">
+                    <MudText Typo="Typo.h6">AIMS GET Calls</MudText>
+                    <MudTextField Label="Account Lookup (username or email)" @bind-Value="AccountLookup" Variant="Variant.Outlined" />
+                    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2">
+                        <MudButton Variant="Variant.Outlined" OnClick="LoadRolesAsync">GET Roles Catalog</MudButton>
+                        <MudButton Variant="Variant.Outlined" OnClick="LoadRoleAccountsAsync">GET Role Accounts</MudButton>
+                        <MudButton Variant="Variant.Outlined" OnClick="LoadUpdatesAsync">GET Updates Feed</MudButton>
+                        <MudButton Variant="Variant.Outlined" OnClick="LoadLaserBatchesAsync">GET Laser Batches</MudButton>
+                        <MudButton Variant="Variant.Outlined" OnClick="LoadAccountAsync" Disabled="@string.IsNullOrWhiteSpace(AccountLookup)">GET Account Snapshot</MudButton>
+                    </MudStack>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="6">
+            <MudPaper Class="pa-4">
+                <MudStack Spacing="2">
+                    <MudText Typo="Typo.h6">AIMS POST Calls</MudText>
+                    <MudText Typo="Typo.caption">Inventory Update Payload</MudText>
+                    <MudTextField @bind-Value="InventoryPayloadJson" Variant="Variant.Outlined" Lines="8" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="PostInventoryAsync">POST Inventory Updates</MudButton>
+                    <MudDivider Class="my-2" />
+                    <MudText Typo="Typo.caption">Laser Batch Payload</MudText>
+                    <MudTextField @bind-Value="LaserBatchPayloadJson" Variant="Variant.Outlined" Lines="8" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Secondary" OnClick="PostLaserBatchAsync">POST Laser Batch</MudButton>
+                </MudStack>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudPaper Class="pa-4">
+        <MudStack Spacing="2">
+            <MudText Typo="Typo.h6">Last API Response</MudText>
+            @if (LastResult != null)
+            {
+                <MudText Typo="Typo.body2">
+                    @($"{LastResult.Method} {LastResult.Url} -> {(LastResult.StatusCode > 0 ? LastResult.StatusCode : 0)}")
+                </MudText>
+                @if (!string.IsNullOrWhiteSpace(LastResult.ErrorMessage))
+                {
+                    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined">@LastResult.ErrorMessage</MudAlert>
+                }
+                <pre style="white-space:pre-wrap;overflow:auto;margin:0;">@LastResult.Body</pre>
+            }
+            else
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary">No API call has been run yet.</MudText>
+            }
+        </MudStack>
+    </MudPaper>
+</MudStack>
+
+@code {
+    private AimsApiOptions Aims { get; set; } = new();
+    private WooApiOptions Woo { get; set; } = new();
+    private ApiWorkbenchResult? LastResult { get; set; }
+    private string? StatusMessage { get; set; }
+    private Severity StatusSeverity { get; set; } = Severity.Success;
+    private string AccountLookup { get; set; } = string.Empty;
+    private string InventoryPayloadJson { get; set; } = """
+{
+  "updates": [
+    {
+      "sku": "SKU-123",
+      "available_quantity": 28,
+      "total_quantity": 30,
+      "reserved_quantity": 2,
+      "source_reference": "local-control-center-demo"
+    }
+  ]
+}
+""";
+    private string LaserBatchPayloadJson { get; set; } = """
+{
+  "batch_id": "laser-run-demo-001",
+  "source": "local_control_center",
+  "machine_id": "laser-01",
+  "stitch_job_id": 991,
+  "items": [
+    {
+      "sku": "PATCH-RED",
+      "quantity": 12
+    }
+  ]
+}
+""";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var snapshot = await IntegrationSettingsService.GetSnapshotAsync();
+            Aims = snapshot.Aims;
+            Woo = snapshot.Woo;
+        }
+        catch (Exception ex)
+        {
+            SetStatus("Unable to load saved API settings: " + ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task SaveAimsAsync()
+    {
+        try
+        {
+            await IntegrationSettingsService.SaveAimsOptionsAsync(Aims);
+            await SyncDirectoryAsync();
+            SetStatus("AIMS API settings saved.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            SetStatus("Unable to save AIMS API settings: " + ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task SaveWooAsync()
+    {
+        try
+        {
+            await IntegrationSettingsService.SaveWooOptionsAsync(Woo);
+            SetStatus("WooCommerce API settings saved.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            SetStatus("Unable to save WooCommerce API settings: " + ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task SyncDirectoryAsync()
+    {
+        try
+        {
+            var result = await AimsAdminApiService.SyncDirectoryAsync();
+            SetStatus(result.Message, result.Succeeded ? Severity.Success : Severity.Error);
+        }
+        catch (Exception ex)
+        {
+            SetStatus("AIMS directory sync failed: " + ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task LoadRolesAsync() => await RunCallAsync(() => AimsAdminApiService.GetRolesCatalogAsync());
+    private async Task LoadRoleAccountsAsync() => await RunCallAsync(() => AimsAdminApiService.GetRoleAccountsAsync());
+    private async Task LoadUpdatesAsync() => await RunCallAsync(() => AimsAdminApiService.GetUpdatesFeedAsync(limit: 50));
+    private async Task LoadLaserBatchesAsync() => await RunCallAsync(() => AimsAdminApiService.GetLaserBatchesAsync(20));
+    private async Task LoadAccountAsync() => await RunCallAsync(() => AimsAdminApiService.GetAccountSnapshotAsync(AccountLookup));
+
+    private async Task PostInventoryAsync()
+    {
+        if (!TryParseJson(InventoryPayloadJson, out var payload, out var error))
+        {
+            SetStatus(error, Severity.Error);
+            return;
+        }
+
+        await RunCallAsync(() => AimsAdminApiService.PostInventoryUpdatesAsync(payload));
+    }
+
+    private async Task PostLaserBatchAsync()
+    {
+        if (!TryParseJson(LaserBatchPayloadJson, out var payload, out var error))
+        {
+            SetStatus(error, Severity.Error);
+            return;
+        }
+
+        await RunCallAsync(() => AimsAdminApiService.PostLaserBatchAsync(payload));
+    }
+
+    private async Task RunCallAsync(Func<Task<ApiWorkbenchResult>> action)
+    {
+        try
+        {
+            LastResult = await action();
+            SetStatus(
+                LastResult.Success
+                    ? $"API call completed with status {LastResult.StatusCode}."
+                    : LastResult.ErrorMessage ?? $"API call failed with status {LastResult.StatusCode}.",
+                LastResult.Success ? Severity.Success : Severity.Error);
+        }
+        catch (Exception ex)
+        {
+            LastResult = new ApiWorkbenchResult
+            {
+                Success = false,
+                StatusCode = 0,
+                ErrorMessage = ex.Message
+            };
+            SetStatus("API call failed: " + ex.Message, Severity.Error);
+        }
+    }
+
+    private void SetStatus(string? message, Severity severity)
+    {
+        StatusMessage = message;
+        StatusSeverity = severity;
+    }
+
+    private static bool TryParseJson(string json, out JsonElement element, out string error)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            element = document.RootElement.Clone();
+            error = string.Empty;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            element = default;
+            error = ex.Message;
+            return false;
+        }
+    }
+}

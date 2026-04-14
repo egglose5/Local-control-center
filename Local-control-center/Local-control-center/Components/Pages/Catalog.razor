@@ -1,0 +1,80 @@
+@page "/Catalog/Index"
+@attribute [Authorize(Policy = AimsRbac.PolicyProductionManage)]
+@inject CatalogReferenceService CatalogReferenceService
+
+<PageTitle>Catalog</PageTitle>
+
+<MudStack Spacing="3">
+    <div>
+        <MudText Typo="Typo.h4">Catalog References</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">WooCommerce catalog cache mapped to manufacturing defaults.</MudText>
+    </div>
+
+    <MudPaper Class="pa-4">
+        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-2">
+            <div>
+                <MudText Typo="Typo.h6">Catalog to Machine Files</MudText>
+                <MudText Typo="Typo.caption">Default machine file links flow from Manufacturing Files into the local catalog cache.</MudText>
+            </div>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="/Manufacturing/Index">Manage Files</MudButton>
+        </MudStack>
+
+        <MudTable Items="Items" Dense="true" Hover="true">
+            <HeaderContent>
+                <MudTh>Product</MudTh>
+                <MudTh>SKU / Woo ID</MudTh>
+                <MudTh>Price / Stock</MudTh>
+                <MudTh>Machine File</MudTh>
+                <MudTh>Status</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Product">
+                    <MudText Typo="Typo.subtitle2">@context.Name</MudText>
+                    <MudText Typo="Typo.caption">Local row #@context.Id</MudText>
+                </MudTd>
+                <MudTd DataLabel="SKU / Woo ID">
+                    <MudText Typo="Typo.body2">@context.Sku</MudText>
+                    <MudText Typo="Typo.caption">Woo #@(context.WooId?.ToString() ?? "—")</MudText>
+                </MudTd>
+                <MudTd DataLabel="Price / Stock">
+                    <MudText Typo="Typo.body2">@context.Price?.ToString("C")</MudText>
+                    <MudText Typo="Typo.caption">Stock: @(context.StockQuantity?.ToString() ?? "—")</MudText>
+                </MudTd>
+                <MudTd DataLabel="Machine File">
+                    @if (!string.IsNullOrWhiteSpace(context.ProductionFile))
+                    {
+                        <MudChip T="string" Color="Color.Success" Size="Size.Small">Linked</MudChip>
+                        <MudText Typo="Typo.caption" Class="d-block">@context.ProductionFile</MudText>
+                        <MudText Typo="Typo.caption">@context.LinkedFileCount file(s), latest rev @Math.Max(context.LatestRevision, 1)</MudText>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Color="Color.Warning" Size="Size.Small">Missing</MudChip>
+                        <MudText Typo="Typo.caption">No default machine file linked yet.</MudText>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Status">
+                    <MudChip T="string" Color="@(string.Equals(context.Status, "publish", StringComparison.OrdinalIgnoreCase) ? Color.Primary : Color.Default)" Size="Size.Small">
+                        @(context.Status ?? "unknown")
+                    </MudChip>
+                    @if (context.HasDefaultFile)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Success">Default file ready</MudText>
+                    }
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2">No catalog cache rows are available yet. Import WooCommerce products first.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudPaper>
+</MudStack>
+
+@code {
+    private List<CatalogReferenceItem> Items { get; set; } = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        Items = await CatalogReferenceService.GetItemsAsync();
+    }
+}

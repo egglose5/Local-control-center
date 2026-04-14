@@ -1,0 +1,98 @@
+@page "/Manufacturing/Index"
+@attribute [Authorize(Policy = AimsRbac.PolicyProductionManage)]
+@inject ManufacturingService ManufacturingService
+@inject OperatorContextService OperatorContextService
+
+<PageTitle>Manufacturing</PageTitle>
+
+<MudStack Spacing="3">
+    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+        <div>
+            <MudText Typo="Typo.h4">Manufacturing Files</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Stored machine jobs with expected inputs and outputs.</MudText>
+        </div>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/Manufacturing/Edit">New File</MudButton>
+    </MudStack>
+
+    @if (!string.IsNullOrWhiteSpace(StatusMessage))
+    {
+        <MudAlert Severity="Severity.Success" Variant="Variant.Filled">@StatusMessage</MudAlert>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Filled">@ErrorMessage</MudAlert>
+    }
+
+    <MudPaper Class="pa-4">
+        <MudTable Items="Files" Dense="true" Hover="true">
+            <HeaderContent>
+                <MudTh>ID</MudTh>
+                <MudTh>Logical Name</MudTh>
+                <MudTh>Catalog Ref</MudTh>
+                <MudTh>Expected Job I/O</MudTh>
+                <MudTh>Managed File</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="ID">@context.Id</MudTd>
+                <MudTd DataLabel="Logical Name">@context.LogicalName</MudTd>
+                <MudTd DataLabel="Catalog Ref">
+                    <MudText Typo="Typo.body2">@context.CatalogSku</MudText>
+                    <MudText Typo="Typo.caption">Woo #@(context.WooId?.ToString() ?? "—")</MudText>
+                </MudTd>
+                <MudTd DataLabel="Expected Job I/O">
+                    <MudText Typo="Typo.caption">Inputs: @(context.ExpectedInputsSummary ?? "—")</MudText>
+                    <MudText Typo="Typo.caption" Class="d-block">Outputs: @(context.ExpectedOutputsSummary ?? "—")</MudText>
+                </MudTd>
+                <MudTd DataLabel="Managed File">
+                    <MudText Typo="Typo.caption">@(context.StoredRelativePath ?? context.SourcePath ?? "Pending local copy")</MudText>
+                    <MudText Typo="Typo.caption" Class="d-block">Rev @context.Revision</MudText>
+                </MudTd>
+                <MudTd DataLabel="Status">@(context.Active ? "Active" : "Inactive")</MudTd>
+                <MudTd DataLabel="Actions">
+                    <MudStack Row="true" Spacing="1">
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Href="@($"/Manufacturing/Edit?id={context.Id}")" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="() => DeactivateAsync(context.Id)" />
+                    </MudStack>
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudPaper>
+</MudStack>
+
+@code {
+    private List<ManufacturingFile> Files { get; set; } = new();
+    private string? StatusMessage { get; set; }
+    private string? ErrorMessage { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        Files = await ManufacturingService.GetFilesAsync();
+    }
+
+    private async Task DeactivateAsync(int id)
+    {
+        try
+        {
+            var operatorContext = await OperatorContextService.GetCurrentAsync();
+            await ManufacturingService.DeactivateFileAsync(
+                id,
+                operatorContext.UserName,
+                operatorContext.RemoteIp);
+            StatusMessage = "File deactivated.";
+            ErrorMessage = null;
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+}

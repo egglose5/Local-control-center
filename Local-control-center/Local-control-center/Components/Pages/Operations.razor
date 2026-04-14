@@ -1,0 +1,221 @@
+@page "/Telemetry/Index"
+@page "/operations"
+@attribute [Authorize(Policy = AimsRbac.PolicyReportsAccess)]
+@inject TelemetryService TelemetryService
+
+<PageTitle>Telemetry</PageTitle>
+
+<MudStack Spacing="3">
+    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+        <div>
+            <MudText Typo="Typo.h4">Telemetry</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary">Woo cache, AIMS health, sync history, and recent operator activity.</MudText>
+        </div>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@IsSyncing" OnClick="RunSyncNowAsync">
+            @(IsSyncing ? "Syncing..." : "Run Sync Now")
+        </MudButton>
+    </MudStack>
+
+    @if (!string.IsNullOrWhiteSpace(StatusMessage))
+    {
+        <MudAlert Severity="Severity.Success" Variant="Variant.Filled">@StatusMessage</MudAlert>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Filled">@ErrorMessage</MudAlert>
+    }
+
+    <MudGrid>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.overline">Woo Catalog Cache</MudText>
+                <MudText Typo="Typo.h5">@Snapshot.CatalogCount</MudText>
+                <MudText Typo="Typo.caption">@(Snapshot.WooConfigured ? "Configured" : "Missing config")</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.overline">AIMS Core</MudText>
+                <MudText Typo="Typo.h5">@(Snapshot.AimsCoreHealthy ? "Online" : "Check")</MudText>
+                <MudText Typo="Typo.caption">@(Snapshot.AimsCoreStatus ?? (Snapshot.AimsConfigured ? "Unknown" : "Not configured"))</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.overline">AIMS Sales Cache</MudText>
+                <MudText Typo="Typo.h5">@Snapshot.AimsSalesCount</MudText>
+                <MudText Typo="Typo.caption">Last sale @(FormatShortDate(Snapshot.LastAimsSaleUtc))</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.overline">Recent Laser Batches</MudText>
+                <MudText Typo="Typo.h5">@Snapshot.RecentLaserBatches.Count</MudText>
+                <MudText Typo="Typo.caption">Last batch @(FormatShortDate(Snapshot.LastLaserBatchUtc))</MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid>
+        <MudItem xs="12" lg="6">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Recent Sync Runs</MudText>
+                <MudTable Items="Snapshot.RecentRuns" Dense="true" Hover="true">
+                    <HeaderContent>
+                        <MudTh>Type</MudTh>
+                        <MudTh>Started</MudTh>
+                        <MudTh>Items</MudTh>
+                        <MudTh>Status</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Type">@context.SyncType</MudTd>
+                        <MudTd DataLabel="Started">@context.StartedAtUtc.ToLocalTime().ToString("MM/dd HH:mm:ss")</MudTd>
+                        <MudTd DataLabel="Items">@context.ItemCount</MudTd>
+                        <MudTd DataLabel="Status">@((context.Succeeded ? "OK" : "Needs attention"))</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="6">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Recent AIMS Laser Batches</MudText>
+                <MudTable Items="Snapshot.RecentLaserBatches" Dense="true" Hover="true">
+                    <HeaderContent>
+                        <MudTh>When</MudTh>
+                        <MudTh>Batch</MudTh>
+                        <MudTh>Machine</MudTh>
+                        <MudTh>Lines</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="When">@FormatShortDate(context.ReceivedAtUtc?.UtcDateTime)</MudTd>
+                        <MudTd DataLabel="Batch">@context.BatchId</MudTd>
+                        <MudTd DataLabel="Machine">@context.MachineId</MudTd>
+                        <MudTd DataLabel="Lines">@context.LineCount</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="6">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Recent AIMS Sales</MudText>
+                <MudTable Items="Snapshot.RecentSales" Dense="true" Hover="true">
+                    <HeaderContent>
+                        <MudTh>When</MudTh>
+                        <MudTh>Source</MudTh>
+                        <MudTh>Amount</MudTh>
+                        <MudTh>Summary</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="When">@FormatShortDate(context.OccurredAtUtc)</MudTd>
+                        <MudTd DataLabel="Source">@context.Source</MudTd>
+                        <MudTd DataLabel="Amount">@context.GrossAmount?.ToString("C")</MudTd>
+                        <MudTd DataLabel="Summary">@(context.SkuSummary ?? context.OrderId ?? context.ExternalId)</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="6">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Inventory Transactions</MudText>
+                <MudTable Items="Transactions" Dense="true" Hover="true">
+                    <HeaderContent>
+                        <MudTh>Time</MudTh>
+                        <MudTh>SKU</MudTh>
+                        <MudTh>Delta</MudTh>
+                        <MudTh>Reason</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Time">@context.TimestampUtc.ToLocalTime().ToString("MM/dd HH:mm:ss")</MudTd>
+                        <MudTd DataLabel="SKU">@context.Sku</MudTd>
+                        <MudTd DataLabel="Delta">@context.QuantityDelta.ToString("+0.##;-0.##")</MudTd>
+                        <MudTd DataLabel="Reason">@context.Reason</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12">
+            <MudPaper Class="pa-4">
+                <MudText Typo="Typo.h6" Class="mb-2">Activity Log</MudText>
+                <MudTable Items="Logs" Dense="true" Hover="true">
+                    <HeaderContent>
+                        <MudTh>Time</MudTh>
+                        <MudTh>Action</MudTh>
+                        <MudTh>Details</MudTh>
+                        <MudTh>User</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Time">@context.TimestampUtc.ToLocalTime().ToString("MM/dd HH:mm:ss")</MudTd>
+                        <MudTd DataLabel="Action">@context.Action</MudTd>
+                        <MudTd DataLabel="Details">@context.Details</MudTd>
+                        <MudTd DataLabel="User">@context.UserName</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+</MudStack>
+
+@code {
+    private CommerceSyncSnapshot Snapshot { get; set; } = new();
+    private List<ActivityLog> Logs { get; set; } = new();
+    private List<InventoryTransaction> Transactions { get; set; } = new();
+    private bool IsSyncing { get; set; }
+    private string? StatusMessage { get; set; }
+    private string? ErrorMessage { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task RunSyncNowAsync()
+    {
+        if (IsSyncing)
+        {
+            return;
+        }
+
+        IsSyncing = true;
+        StatusMessage = null;
+        ErrorMessage = null;
+
+        try
+        {
+            var result = await TelemetryService.RunManualSyncAsync();
+            if (result.Succeeded)
+            {
+                StatusMessage = result.Message;
+                ErrorMessage = null;
+            }
+            else
+            {
+                ErrorMessage = result.Message;
+                StatusMessage = null;
+            }
+
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+        finally
+        {
+            IsSyncing = false;
+        }
+    }
+
+    private async Task LoadDataAsync()
+    {
+        var viewModel = await TelemetryService.GetViewModelAsync();
+        Snapshot = viewModel.Snapshot;
+        Logs = viewModel.Logs;
+        Transactions = viewModel.Transactions;
+    }
+
+    private static string FormatShortDate(DateTime? value)
+    {
+        return value?.ToLocalTime().ToString("MM/dd HH:mm") ?? "—";
+    }
+}

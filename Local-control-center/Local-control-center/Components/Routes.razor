@@ -1,0 +1,21 @@
+@using Local_control_center.Components.Layout
+
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)">
+            <NotAuthorized>
+                <LayoutView Layout="typeof(MainLayout)">
+                    <MudContainer MaxWidth="MaxWidth.Small" Class="py-10">
+                        <MudAlert Severity="Severity.Warning" Variant="Variant.Filled">
+                            Login required. This surface uses the AIMS-style local RBAC cookie managed by the server.
+                        </MudAlert>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/" Class="mt-4">
+                            Go To Login
+                        </MudButton>
+                    </MudContainer>
+                </LayoutView>
+            </NotAuthorized>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+</Router>

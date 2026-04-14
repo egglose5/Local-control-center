@@ -1,0 +1,68 @@
+@page "/Settings/Button"
+@attribute [Authorize(Policy = AimsRbac.PolicyProductionManage)]
+@inject ButtonSettingsWorkflowService ButtonSettingsWorkflowService
+
+<PageTitle>Button Settings</PageTitle>
+
+<MudStack Spacing="3">
+    <div>
+        <MudText Typo="Typo.h4">Button Settings</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Configure the fire button text, colors, and arm/confirm safeguards.</MudText>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(StatusMessage))
+    {
+        <MudAlert Severity="Severity.Success" Variant="Variant.Filled">@StatusMessage</MudAlert>
+    }
+
+    <MudGrid>
+        <MudItem xs="12" lg="7">
+            <MudPaper Class="pa-4">
+                <MudGrid>
+                    <MudItem xs="12"><MudTextField Label="Button Text" @bind-Value="Settings.ButtonText" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudText Typo="Typo.caption">Background Color</MudText>
+                        <input type="color" @bind="Settings.BgColor" class="mud-input-slot mud-input-root mud-input-root-outlined" style="width:100%;height:56px;" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudText Typo="Typo.caption">Text Color</MudText>
+                        <input type="color" @bind="Settings.TextColor" class="mud-input-slot mud-input-root mud-input-root-outlined" style="width:100%;height:56px;" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudText Typo="Typo.caption">Border Color</MudText>
+                        <input type="color" @bind="Settings.BorderColor" class="mud-input-slot mud-input-root mud-input-root-outlined" style="width:100%;height:56px;" />
+                    </MudItem>
+                    <MudItem xs="12"><MudCheckBox T="bool" @bind-Value="Settings.RequireConfirmPhrase" Label="Require Confirm Phrase" /></MudItem>
+                    <MudItem xs="12"><MudTextField Label="Confirm Phrase" @bind-Value="Settings.ConfirmPhrase" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12"><MudNumericField T="int" Label="Arm TTL (seconds)" @bind-Value="Settings.ArmTtlSeconds" Min="10" Max="600" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12"><MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Save Settings</MudButton></MudItem>
+                </MudGrid>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" lg="5">
+            <MudPaper Class="pa-6">
+                <MudText Typo="Typo.h6" Class="mb-3">Preview</MudText>
+                <MudButton Variant="Variant.Filled"
+                           Style="@($"background-color: {Settings.BgColor}; color: {Settings.TextColor}; border: 3px solid {Settings.BorderColor};")">
+                    @Settings.ButtonText
+                </MudButton>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+</MudStack>
+
+@code {
+    private ButtonSettings Settings { get; set; } = new();
+    private string? StatusMessage { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Settings = await ButtonSettingsWorkflowService.GetAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        var result = await ButtonSettingsWorkflowService.SaveAsync(Settings);
+        StatusMessage = result.Message;
+    }
+}

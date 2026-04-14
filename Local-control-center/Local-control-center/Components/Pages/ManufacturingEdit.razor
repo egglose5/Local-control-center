@@ -1,0 +1,165 @@
+@page "/Manufacturing/Edit"
+@page "/Manufacturing/Edit/{RouteId:int}"
+@attribute [Authorize(Policy = AimsRbac.PolicyProductionManage)]
+@inject ManufacturingService ManufacturingService
+@inject NavigationManager Navigation
+@inject OperatorContextService OperatorContextService
+
+<PageTitle>Manufacturing Edit</PageTitle>
+
+<MudStack Spacing="3">
+    <div>
+        <MudText Typo="Typo.h4">@(File.Id == 0 ? "New Manufacturing File" : "Edit Manufacturing File")</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary">Store expected job inputs and outputs, then copy local source files into managed app storage.</MudText>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Filled">@ErrorMessage</MudAlert>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(StatusMessage))
+    {
+        <MudAlert Severity="Severity.Success" Variant="Variant.Filled">@StatusMessage</MudAlert>
+    }
+
+    <MudPaper Class="pa-4">
+        <MudGrid>
+            <MudItem xs="12" md="6"><MudTextField Label="Logical Name" @bind-Value="File.LogicalName" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="3"><MudTextField Label="Catalog SKU" @bind-Value="File.CatalogSku" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="3"><MudNumericField T="int?" Label="Woo Product ID" @bind-Value="File.WooId" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="8"><MudTextField Label="Source Path" @bind-Value="File.SourcePath" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="2"><MudNumericField T="int" Label="Revision" @bind-Value="File.Revision" Min="1" Variant="Variant.Outlined" /></MudItem>
+            <MudItem xs="12" md="2" Class="d-flex align-center"><MudCheckBox T="bool" @bind-Value="File.IsDefaultForCatalogItem" Label="Default for SKU" /></MudItem>
+        </MudGrid>
+
+        @if (File.HasManagedFile)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mt-4">
+                Managed copy: @File.StoredRelativePath<br />
+                Original file: @(File.OriginalFileName ?? "—")<br />
+                Hash: @(File.FileHash ?? "—")<br />
+                Size: @(File.FileSizeBytes?.ToString("N0") ?? "0") bytes
+            </MudAlert>
+        }
+
+        <MudStack Spacing="2" Class="mt-4">
+            <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                <MudText Typo="Typo.h6">Expected Inputs</MudText>
+                <MudButton Variant="Variant.Text" OnClick="AddInput">Add Input</MudButton>
+            </MudStack>
+            @for (var i = 0; i < File.Inputs.Count; i++)
+            {
+                var input = File.Inputs[i];
+                <MudGrid>
+                    <MudItem xs="12" md="5"><MudTextField Label="SKU" @bind-Value="input.InputSku" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="3"><MudNumericField T="decimal" Label="Qty / Run" @bind-Value="input.QtyPerRun" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="3"><MudTextField Label="Notes" @bind-Value="input.Notes" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="1" Class="d-flex align-center"><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="@(() => RemoveInput(i))" /></MudItem>
+                </MudGrid>
+            }
+        </MudStack>
+
+        <MudStack Spacing="2" Class="mt-4">
+            <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                <MudText Typo="Typo.h6">Expected Outputs</MudText>
+                <MudButton Variant="Variant.Text" OnClick="AddOutput">Add Output</MudButton>
+            </MudStack>
+            @for (var i = 0; i < File.Outputs.Count; i++)
+            {
+                var output = File.Outputs[i];
+                <MudGrid>
+                    <MudItem xs="12" md="5"><MudTextField Label="SKU" @bind-Value="output.OutputSku" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="3"><MudNumericField T="decimal" Label="Qty / Run" @bind-Value="output.QtyPerRun" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="3"><MudTextField Label="Notes" @bind-Value="output.Notes" Variant="Variant.Outlined" /></MudItem>
+                    <MudItem xs="12" md="1" Class="d-flex align-center"><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="@(() => RemoveOutput(i))" /></MudItem>
+                </MudGrid>
+            }
+        </MudStack>
+
+        <MudStack Row="true" Spacing="2" Class="mt-6">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Save</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Default" Href="/Manufacturing/Index">Cancel</MudButton>
+        </MudStack>
+    </MudPaper>
+</MudStack>
+
+@code {
+    [Parameter]
+    public int? RouteId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "id")]
+    public int? QueryId { get; set; }
+
+    private ManufacturingFile File { get; set; } = new();
+    private int? _loadedId;
+    private string? StatusMessage { get; set; }
+    private string? ErrorMessage { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var requestedId = RouteId ?? QueryId;
+        if (_loadedId == requestedId)
+        {
+            return;
+        }
+
+        _loadedId = requestedId;
+        File = await ManufacturingService.GetFileAsync(requestedId);
+        EnsureRows();
+    }
+
+    private void AddInput() => File.Inputs.Add(new ManufacturingFileInput { QtyPerRun = 1 });
+    private void AddOutput() => File.Outputs.Add(new ManufacturingFileOutput { QtyPerRun = 1 });
+
+    private void RemoveInput(int index)
+    {
+        File.Inputs.RemoveAt(index);
+        EnsureRows();
+    }
+
+    private void RemoveOutput(int index)
+    {
+        File.Outputs.RemoveAt(index);
+        EnsureRows();
+    }
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            var operatorContext = await OperatorContextService.GetCurrentAsync();
+            var fileId = await ManufacturingService.SaveFileAsync(
+                File,
+                operatorContext.UserName,
+                operatorContext.RemoteIp);
+            StatusMessage = File.HasManagedFile
+                ? "Manufacturing file saved and copied into managed local storage."
+                : "Manufacturing file saved.";
+            ErrorMessage = null;
+            Navigation.NavigateTo($"/Manufacturing/Edit?id={fileId}", forceLoad: false);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private void EnsureRows()
+    {
+        if (File.Inputs.Count == 0)
+        {
+            File.Inputs.Add(new ManufacturingFileInput { QtyPerRun = 1 });
+        }
+
+        if (File.Outputs.Count == 0)
+        {
+            File.Outputs.Add(new ManufacturingFileOutput { QtyPerRun = 1 });
+        }
+
+        if (File.Revision <= 0)
+        {
+            File.Revision = 1;
+        }
+    }
+}
